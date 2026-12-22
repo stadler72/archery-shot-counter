@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#080909">
+  <meta name="description" content="Experimental, local-only acoustic archery shot counter.">
+  <title>Archery shot counter</title>
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" href="./icon-192.png">
+  <style>
+    :root { color-scheme: dark; font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background: #080909; color: #f1f3f2; }
+    * { box-sizing: border-box; }
+    body { margin: 0; }
+    main { max-width: 40rem; margin: auto; padding: max(20px, env(safe-area-inset-top)) 20px max(32px, env(safe-area-inset-bottom)); }
+    h1 { font-size: 1.2rem; font-weight: 600; margin: 0 0 8px; }
+    h2 { font-size: 1.1rem; margin: 24px 0 12px; }
+    p { line-height: 1.5; margin: 8px 0; }
+    .muted { color: #abb6b1; font-size: .9rem; }
+    #count { display: block; text-align: center; font-size: clamp(7rem, 32vw, 12rem); line-height: 1.1; font-weight: 650; font-variant-numeric: tabular-nums; letter-spacing: -.035em; margin: 12px 0 0; }
+    .count-label, #elapsed { text-align: center; font-variant-numeric: tabular-nums; }
+    .controls { display: flex; flex-wrap: wrap; gap: 10px; margin: 20px 0 12px; }
+    button, input, textarea, .download { font: inherit; min-height: 48px; border: 1px solid #68766e; border-radius: 5px; background: #111613; color: inherit; padding: 10px 14px; }
+    button { cursor: pointer; }
+    .controls button { flex: 1 1 26%; font-weight: 600; }
+    #start { background: #d3eddc; color: #09120c; border-color: #d3eddc; }
+    :disabled { opacity: .4; cursor: default; }
+    :focus-visible { outline: 3px solid #c7ed83; outline-offset: 3px; }
+    label { display: block; margin: 14px 0 8px; line-height: 1.5; }
+    .consent { min-height: 48px; display: flex; align-items: center; gap: 10px; cursor: pointer; }
+    input[type="number"] { width: 7rem; font-variant-numeric: tabular-nums; }
+    input[type="checkbox"] { min-height: 24px; width: 24px; vertical-align: middle; margin: 0 8px 0 0; }
+    textarea { width: 100%; resize: vertical; }
+    section { border-top: 1px solid #303a34; margin-top: 24px; padding-top: 4px; }
+    ol { padding-left: 22px; }
+    li { margin: 12px 0; line-height: 1.5; }
+    progress { display: block; width: 100%; height: 20px; margin: 12px 0; accent-color: #d3eddc; }
+    .download { display: inline-flex; align-items: center; margin: 8px 8px 8px 0; }
+    [hidden] { display: none !important; }
+    #storageStatus, #diagnosticWarning { color: #f0cb83; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>Archery shot counter</h1>
+  <p class="muted">Experimental acoustic detection · tabletop, solo shooting</p>
+  <output id="count" aria-label="Detected shot count" aria-live="off">0</output>
+  <p class="count-label muted">detected shots · not independently verified</p>
+  <p id="elapsed" class="muted">0:00</p>
+  <div class="controls">
+    <button id="start" type="button" disabled>Start</button>
+    <button id="stop" type="button" disabled>Stop</button>
+    <button id="reset" type="button">Reset</button>
+  </div>
+  <p id="status" role="status" aria-live="polite">Calibrate before starting.</p>
+  <p id="wakeStatus" class="muted">Keep this page visible and the screen on. Locking or switching apps stops capture.</p>
+  <p id="storageStatus" role="status"></p>
+  <section aria-labelledby="calibrationHeading">
+    <h2 id="calibrationHeading">Calibration</h2>
+    <p id="profileStatus" class="muted">No profile saved.</p>
+    <p>Place the phone near you on a table. Capture 5 seconds of ambient sound without shooting, then shoot about five arrows safely. Keep the same bow and placement for a session.</p>
+    <button id="calibrate" type="button">Calibrate</button>
+    <progress id="progress" max="5" value="0" aria-label="Calibration progress" hidden></progress>
+    <div id="calibrationReview" hidden>
+      <p>These are <strong>five provisional sound candidates, not confirmed arrows</strong>. Do the times below match five releases you actually shot? If a voice, impact, or other noise was included, retry. This confirmation does not validate future detection accuracy.</p>
+      <ol id="candidates"></ol>
+      <button id="acceptCalibration" type="button">Yes, use these five releases</button>
+      <button id="retryCalibration" type="button">Retry calibration</button>
+    </div>
+    <label for="endSize">Typical arrows per end</label>
+    <input id="endSize" type="number" min="1" max="100" step="1" value="3" inputmode="numeric">
+    <p class="muted">Preference only. Never rounds, gates, or changes your count. Incomplete ends and pauses are allowed.</p>
+  </section>
+  <section aria-labelledby="diagnosticsHeading">
+    <h2 id="diagnosticsHeading">Optional diagnostics</h2>
+    <label class="consent" for="diagnostic"><input id="diagnostic" type="checkbox" autocomplete="off">I consent to recording microphone audio for this next capture only.</label>
+    <p class="muted">Off by default. Ordinary sessions do not record audio. Diagnostic audio stays in memory, is never automatically uploaded or saved, and may include nearby voices. The entire capture stops at 10 minutes or 32 MiB. Export both files before closing this page; unsaved recordings may be lost if Android closes the browser.</p>
+    <div id="diagnostics" hidden>
+      <p id="diagnosticWarning" role="status"></p>
+      <label for="actualCount">Actual shots you observed (optional)</label>
+      <input id="actualCount" type="number" min="0" max="100000" step="1" inputmode="numeric">
+      <label for="conditions">Conditions / placement / noises (optional)</label>
+      <textarea id="conditions" rows="3" maxlength="2000" placeholder="Tabletop, phone distance, bow, wind, voices, impacts…"></textarea>
+      <a id="exportAudio" class="download" download hidden>Download audio</a>
+      <a id="exportJson" class="download" download hidden>Download JSON</a>
+      <button id="discardDiagnostics" type="button">Discard diagnostic capture</button>
+      <p class="muted">Exports are separate, local downloads. Candidate times use the capture audio clock; JSON includes the recording offset. Similarity scores are not probabilities of real shots. Confirm the downloads exist before discarding.</p>
+    </div>
+  </section>
+  <section aria-labelledby="historyHeading">
+    <h2 id="historyHeading">Session history</h2>
+    <p class="muted">Saved on this device, newest first (up to 100). Reset clears only the current counter. End counts are not inferred.</p>
+    <ol id="history"></ol>
+  </section>
+  <p class="muted">Microphone access needs HTTPS or localhost and your permission. Audio stays on this device. Detection accuracy and Android microphone behavior have not been field-validated.</p>
+  <noscript>JavaScript is required for local audio analysis.</noscript>
+</main>
+<script type="module" src="./app.js"></script>
+</body>
+</html>
